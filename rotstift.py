@@ -180,7 +180,7 @@ def speichern(doc, d):
     """Erst in eine Nebendatei schreiben, dann austauschen: ein Abbruch mittendrin laesst die alte Datei heil.
     Dazu eine Kopie ins Modell (doc.Strings), damit die Notizen mit der .3dm reisen."""
     try:
-        _abgleich(doc, d)                            # offene Notizen folgen umgebauten Bauteilen
+        _abgleich(doc, d)                            # offene Notizen folgen umgebauten Bauteilen (Vorschau inklusive)
     except Exception as ex:
         _sag("Abgleich der Ziele: %s" % ex)
     import hashlib
@@ -2120,7 +2120,9 @@ def _nachfolger(doc, o):
 def _abgleich(doc, d):
     """Offene Vorschlaege (Notizen, Fragen) haengen an Bauteilen. Baut ein anderer Vorschlag ein Bauteil um (Wand geteilt,
     gekappt, Oeffnung geschnitten), folgen sie dem neuen Stueck; wird das zurueckgenommen, kehren sie zum Original zurueck.
-    Jedes Ziel merkt sich seinen Weg in "kette" (fruehere IDs). Ein Ziel, das ganz fehlt, bleibt stehen (nichts verschwindet still)."""
+    Jedes Ziel merkt sich seinen Weg in "kette" (fruehere IDs). Ein Ziel, das ganz fehlt, bleibt stehen (nichts verschwindet still).
+    Rueckgabe: die Vorschlaege, deren Ziele sich geaendert haben (ihre Vorschau muss neu gezeichnet werden)."""
+    neu_gezielt = []
     for v in d.get("liste", []):
         if v.get("status") != "offen" or not v.get("ziele"):
             continue
@@ -2154,6 +2156,15 @@ def _abgleich(doc, d):
             neu.append(z)
         if geaendert:
             v["ziele"] = neu
+            neu_gezielt.append(v)
+    if neu_gezielt:
+        kfg = konfig(doc)
+        for v in neu_gezielt:
+            try:
+                _vorschau(doc, v, kfg)               # Schild und Markierung an das neue Bauteil
+            except Exception:
+                pass
+    return neu_gezielt
 
 
 def _gewaehlt(doc):
