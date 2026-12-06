@@ -47,10 +47,16 @@ Ein Agent kann Rotstift auch über Rhino-MCP steuern: [AGENT.md](AGENT.md).
 
 ## Wo die Skizzen bleiben
 
-Vorschläge, Notizen und Striche liegen in `rotstift_daten/vorschlaege.json` neben der `.3dm`-Datei.
-Jeder Vorschlag hat eine Kennung (`R7`) und verweist auf die Bauteile, die er trifft (Objekt-ID), nicht nur auf einen Punkt.
-Was gebaut wird, trägt die Kennung als Attribut im Modell; ersetzte Originale bleiben ausgeblendet im Modell erhalten
-und wissen, durch welchen Vorschlag sie ersetzt wurden. So lässt sich jeder Schritt zurücknehmen und nachverfolgen.
+Vorschläge, Notizen und Striche liegen im `.3dm` selbst und zusätzlich in `rotstift_daten/` daneben; es gilt der neuere Stand.
+Wer nur die Modelldatei weitergibt, gibt die Notizen mit.
+
+Jeder Vorschlag hat eine Kennung (`R7`) und verweist auf die Bauteile, die er trifft (Objekt-ID), dazu auf die Striche als 3D-Punkte.
+Was gebaut wird, trägt die Kennung als Attribut; ersetzte Originale bleiben ausgeblendet erhalten und wissen,
+durch welchen Vorschlag sie ersetzt wurden. Baut ein Vorschlag eine Wand um, **folgen offene Notizen dem neuen Wandstück**;
+wird der Umbau zurückgenommen, hängen sie wieder am Original. Jede Notiz merkt sich den Weg (`kette`).
+
+*Sketches and notes are stored inside the .3dm. A note points at object IDs; when a proposal rebuilds that wall,
+open notes follow the new piece, and return to the original on undo.*
 **Änderungen als Text kopieren** (Menü ⋯) gibt die ganze Liste aus.
 
 ## Stand

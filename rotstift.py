@@ -102,7 +102,62 @@ def konfig(doc):
     return k
 
 
+IM_MODELL = "Rotstift"                    # Abschnitt in doc.Strings: die Vorschlaege reisen mit der .3dm
+
+
+def _modell_schluessel():
+    extra = _vorrang().get("unterordner")
+    return "vorschlaege" + ("::" + extra if extra else "")
+
+
+def modell_ablage_loeschen(doc):
+    """Die Kopie im Modell entfernen (Selbsttest raeumt so hinter sich auf)."""
+    for e in ("", ".stand", ".hash"):
+        try:
+            doc.Strings.Delete(IM_MODELL, _modell_schluessel() + e)
+        except Exception:
+            pass
+
+
+def _modell_stand(doc):
+    try:
+        return float(doc.Strings.GetValue(IM_MODELL, _modell_schluessel() + ".stand") or 0)
+    except Exception:
+        return 0.0
+
+
+def _aus_modell(doc):
+    try:
+        t = doc.Strings.GetValue(IM_MODELL, _modell_schluessel())
+        d = json.loads(t) if t else None
+        if isinstance(d, dict) and isinstance(d.get("liste"), list):
+            d.setdefault("zaehler", len(d["liste"]))
+            return d
+    except Exception:
+        pass
+    return None
+
+
+def _ins_modell(doc, d):
+    try:
+        doc.Strings.SetString(IM_MODELL, _modell_schluessel(), json.dumps(d, ensure_ascii=False))
+        doc.Strings.SetString(IM_MODELL, _modell_schluessel() + ".stand", repr(d.get("stand", 0)))
+    except Exception as ex:
+        _sag("Vorschläge ließen sich nicht im Modell ablegen (%s) – sie liegen weiter in rotstift_daten" % ex)
+
+
 def laden(doc):
+    """Vorschlaege lesen: aus rotstift_daten/vorschlaege.json neben der .3dm und aus dem Modell selbst; der neuere Stand gilt.
+    So kommen Notizen mit, wenn nur die .3dm weitergegeben wird."""
+    d = _laden_datei(doc)
+    if _modell_stand(doc) > float(d.get("stand", 0) if d else 0):
+        m = _aus_modell(doc)
+        if m is not None:
+            return m
+    return d or {"zaehler": 0, "liste": []}
+
+
+def _laden_datei(doc):
     p = os.path.join(ordner(doc), "vorschlaege.json")
     if os.path.exists(p):
         try:
@@ -118,11 +173,30 @@ def laden(doc):
             except Exception:
                 pass
             _sag("vorschlaege.json war nicht lesbar (%s) – als .defekt beiseitegelegt, es geht leer weiter" % ex)
-    return {"zaehler": 0, "liste": []}
+    return None
 
 
 def speichern(doc, d):
-    """Erst in eine Nebendatei schreiben, dann austauschen: ein Abbruch mittendrin laesst die alte Datei heil."""
+    """Erst in eine Nebendatei schreiben, dann austauschen: ein Abbruch mittendrin laesst die alte Datei heil.
+    Dazu eine Kopie ins Modell (doc.Strings), damit die Notizen mit der .3dm reisen."""
+    try:
+        _abgleich(doc, d)                            # offene Notizen folgen umgebauten Bauteilen
+    except Exception as ex:
+        _sag("Abgleich der Ziele: %s" % ex)
+    import hashlib
+    inhalt = json.dumps({k: x for k, x in d.items() if k != "stand"}, ensure_ascii=False, sort_keys=True)
+    h = hashlib.md5(inhalt.encode("utf-8")).hexdigest()
+    try:
+        alt_h = doc.Strings.GetValue(IM_MODELL, _modell_schluessel() + ".hash")
+    except Exception:
+        alt_h = None
+    if h != alt_h or not d.get("stand"):          # nur bei echter Aenderung: sonst gaelte das Modell schon beim Ansehen als geaendert
+        d["stand"] = max(time.time(), float(d.get("stand", 0)) + 0.001, _modell_stand(doc) + 0.001)
+        _ins_modell(doc, d)
+        try:
+            doc.Strings.SetString(IM_MODELL, _modell_schluessel() + ".hash", h)
+        except Exception:
+            pass
     p = os.path.join(ordner(doc), "vorschlaege.json")
     with open(p + ".neu", "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=1)
@@ -2014,9 +2088,72 @@ def _vorschau_weg(doc, rid):
     _vs(doc).pop(rid, None)
 
 
+def _objekt(doc, oid):
+    try:
+        return doc.Objects.FindId(System.Guid(oid))
+    except Exception:
+        return None
+
+
+def _lebt(o):
+    """Objekt da und nicht von einem gebauten Vorschlag ersetzt (ersetzte Originale liegen ausgeblendet beiseite)."""
+    return o is not None and not o.IsDeleted and not o.Attributes.GetUserString("rs.ersetzt_durch")
+
+
+def _nachfolger(doc, o):
+    """Was an die Stelle eines ersetzten Bauteils getreten ist: die Stuecke desselben Vorschlags am selben Ort,
+    ohne das Abgebrochene (gibt es nur Abbruch, dann der)."""
+    rid = o.Attributes.GetUserString("rs.ersetzt_durch")
+    bb = o.Geometry.GetBoundingBox(True)
+    bb.Inflate(20.0)
+    kand = []
+    for x in doc.Objects:
+        if x.Id == o.Id or x.Attributes.GetUserString("rs.bau") != rid:
+            continue
+        xb = x.Geometry.GetBoundingBox(True)
+        if xb.IsValid and BoundingBox.Intersection(bb, xb).IsValid:
+            kand.append(x)
+    bleibt = [x for x in kand if not doc.Layers[x.Attributes.LayerIndex].FullPath.startswith("Rotstift::Abbruch")]
+    return bleibt or kand
+
+
 def _abgleich(doc, d):
-    """Frueher: geloeschte Vorschau-Objekte = verworfen. Die Vorschau ist jetzt reine Ueberlagerung; nichts abzugleichen."""
-    return
+    """Offene Vorschlaege (Notizen, Fragen) haengen an Bauteilen. Baut ein anderer Vorschlag ein Bauteil um (Wand geteilt,
+    gekappt, Oeffnung geschnitten), folgen sie dem neuen Stueck; wird das zurueckgenommen, kehren sie zum Original zurueck.
+    Jedes Ziel merkt sich seinen Weg in "kette" (fruehere IDs). Ein Ziel, das ganz fehlt, bleibt stehen (nichts verschwindet still)."""
+    for v in d.get("liste", []):
+        if v.get("status") != "offen" or not v.get("ziele"):
+            continue
+        neu = []
+        geaendert = False
+        for z in v["ziele"]:
+            o = _objekt(doc, z.get("id", ""))
+            if _lebt(o):
+                neu.append(z); continue
+            kette = list(z.get("kette") or [])
+            zurueck = None
+            for i in range(len(kette) - 1, -1, -1):          # Bauen zurueckgenommen: frueheres Bauteil lebt wieder
+                if _lebt(_objekt(doc, kette[i])):
+                    zurueck = i; break
+            if zurueck is not None:
+                z2 = dict(z); z2["id"] = kette[zurueck]; z2["kette"] = kette[:zurueck]
+                if not z2["kette"]:
+                    z2.pop("kette"); z2.pop("gefolgt", None)
+                if all(x.get("id") != z2["id"] for x in neu):
+                    neu.append(z2)
+                geaendert = True; continue
+            if o is not None and o.Attributes.GetUserString("rs.ersetzt_durch"):
+                nf = _nachfolger(doc, o)
+                if nf:
+                    for x in nf:
+                        if all(y.get("id") != str(x.Id) for y in neu):
+                            z2 = dict(z); z2["id"] = str(x.Id); z2["kette"] = kette + [z["id"]]
+                            z2["gefolgt"] = o.Attributes.GetUserString("rs.ersetzt_durch")
+                            neu.append(z2)
+                    geaendert = True; continue
+            neu.append(z)
+        if geaendert:
+            v["ziele"] = neu
 
 
 def _gewaehlt(doc):

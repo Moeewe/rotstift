@@ -60,6 +60,11 @@ wie sie beim Zeichnen stand – praktisch, wenn man sich inzwischen weggedreht h
 **Änderungen als Text kopieren** (Menü **⋯**): legt eine Liste aller Vorschläge in die Zwischenablage – gebaut, offen,
 zurückgenommen, mit Kennung, Zeit und Maß. Zum Einfügen in Mail, Protokoll oder Abgabe.
 
+**Wo die Skizzen bleiben:** Vorschläge und Notizen liegen in `rotstift_daten` neben der Modelldatei **und** im Modell selbst.
+Gibst du nur die `.3dm` weiter, kommen sie beim Öffnen mit; es gilt jeweils der neuere Stand. (Speichern nicht vergessen.)
+Eine offene Notiz hängt an den Bauteilen, die sie trifft. Wird eine solche Wand umgebaut (Tür geschnitten, gekappt …),
+folgt die Notiz dem neuen Wandstück; nimmst du den Umbau zurück, hängt sie wieder am Original.
+
 ## Maße und Rückfragen
 
 Jedes Schild nennt die Maße, die gebaut würden („Fenster 1,70 × 1,20 m · Brüstung 1,00“). Sind sie nur angenommen,

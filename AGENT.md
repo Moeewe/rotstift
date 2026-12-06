@@ -20,7 +20,8 @@ print(json.dumps(rotstift.lage(doc), ensure_ascii=False))
 - `auftraege`: `{id: "A1", text, vorschlaege: ["R3", …], bild}` – der Satz des Menschen und die Striche, auf die er sich bezieht.
 - `offen`: alle offenen Vorschläge. Je Eintrag:
   - `art` (Regeldeutung): `wand_neu, raum, abbruch, abbruch_ganz, tuer, fenster, moebel_weg, verschieben, zone, weg, notiz`
-  - `alternativen`, `ziele` (getroffene Bauteile mit `id`, `name`, `kennung`), `geo`
+  - `alternativen`, `ziele` (getroffene Bauteile mit `id`, `name`, `kennung`), `geo`.
+    Wurde ein Ziel inzwischen umgebaut, zeigt `id` schon auf das neue Stück; `kette` nennt die früheren IDs, `gefolgt` den Vorschlag, der umgebaut hat.
   - `strich`: `farbe`, `form`, `trifft`, `punkte_3d` (mm, Modellkoordinaten) – die rohe Geste, unabhängig von der Regeldeutung
   - `bild` (ganze Ansicht mit Strichen), `schrift_bild` (Ausschnitt mit Handschrift), `text`
 
@@ -41,7 +42,7 @@ print(json.dumps(rotstift.lage(doc), ensure_ascii=False))
 ## Wie die Vorschau funktioniert
 
 Die Vorschau ist eine Überlagerung im Bild und liegt nicht als Objekt im Dokument. Maßgeblich ist allein
-`rotstift_daten\vorschlaege.json`; alles läuft über die Funktionen hier (`setzen`, `anders`, `verwerfen`, `frage`).
+`rotstift_daten\vorschlaege.json` (mit Kopie im Modell, `doc.Strings` Abschnitt `Rotstift`); alles läuft über die Funktionen hier (`setzen`, `anders`, `verwerfen`, `frage`).
 Nie selbst Vorschau-Geometrie ins Dokument legen. `rotstift.waehlen(doc, ["R7"])` hebt einen Vorschlag hervor.
 Der Mensch kann eine Vorschau im Modell durchstreichen; sie ist dann verworfen.
 

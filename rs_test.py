@@ -10,6 +10,7 @@ import os
 import shutil
 
 import Rhino
+import System
 from Rhino.Geometry import BoundingBox, Box, Point3d
 
 import geste
@@ -32,6 +33,7 @@ def lauf(doc):
     st["verlauf"] = []; st["stapel"] = None
     sc.sticky["rotstift_kfg"] = {"adapter": "direkt", "nur_ebenen": [T], "grasshopper": False, "unterordner": "selbsttest",
                                  "ohne_datei": True, "praefix": "T", "ohne_bild": True, "ki_aus": True}
+    rotstift.modell_ablage_loeschen(doc)   # Reste eines abgebrochenen Laufs im Modell
     E = []                                 # (ok, Name, Einzelheit)
     zusatz = []                            # Hinweise, die keine Pruefung sind
 
@@ -474,11 +476,27 @@ def lauf(doc):
             if tief:
                 g = tief[0]["geo"]
                 pruef(abs(g["z1_neu"] - 1000) <= 200, "Wand niedriger: bis zur Pfeilspitze (1,00 m)", str(g))
+                # eine offene Notiz an derselben Wand: sie soll dem Umbau folgen und beim Zuruecknehmen zurueckkehren
+                notiz = rotstift.setzen(doc, [{"art": "notiz", "text": "Brüstung prüfen",
+                                               "ziele": [{"id": str(vorne), "name": "Wand", "rolle": "wand", "kennung": ""}]}])[0]
+                roh = doc.Strings.GetValue(rotstift.IM_MODELL, rotstift._modell_schluessel()) or ""
+                pruef(notiz in roh, "Notiz liegt auch im Modell (.3dm)")
+                os.remove(os.path.join(rotstift.ordner(doc), "vorschlaege.json"))
+                pruef(any(x["id"] == notiz for x in rotstift.laden(doc)["liste"]), "nur die .3dm weitergegeben: Notiz kommt aus dem Modell zurück")
                 rotstift.annehmen(doc, [tief[0]["id"]])
+                nz = next(x for x in rotstift.laden(doc)["liste"] if x["id"] == notiz)["ziele"]
+                folgt = [doc.Objects.FindId(System.Guid(z["id"])) for z in nz]
+                pruef(nz and all(o is not None and o.Attributes.GetUserString("rs.bau") == tief[0]["id"]
+                                 and not doc.Layers[o.Attributes.LayerIndex].FullPath.startswith("Rotstift::Abbruch") for o in folgt)
+                      and all(z.get("kette") == [str(vorne)] for z in nz),
+                      "Wand umgebaut: offene Notiz folgt dem neuen Wandstück", str(nz))
                 rest = [o for o in rotstift._auf(doc, T + "::Wand") if o.Attributes.GetUserString("rs.bau") == tief[0]["id"]]
                 pruef(rest and max(o.Geometry.GetBoundingBox(True).Max.Z for o in rest) <= g["z1_neu"] + 1,
                       "Wand niedriger gebaut: oben gekappt, Rest gelb als Abbruch", str(len(rest)))
-                rotstift.zurueck(doc, [tief[0]["id"]]); rotstift.verwerfen(doc, [tief[0]["id"]])
+                rotstift.zurueck(doc, [tief[0]["id"]])
+                nz = next(x for x in rotstift.laden(doc)["liste"] if x["id"] == notiz)["ziele"]
+                pruef([z["id"] for z in nz] == [str(vorne)] and not nz[0].get("kette"), "Umbau zurückgenommen: Notiz hängt wieder am Original", str(nz))
+                rotstift.verwerfen(doc, [tief[0]["id"], notiz])
 
             kreis = [S(2500 + 600 * math.cos(2 * math.pi * i / 48.0), -4000 + 600 * math.sin(2 * math.pi * i / 48.0)) for i in range(49)]
             vorher_ids = set(x["id"] for x in rotstift.laden(doc)["liste"])
@@ -557,6 +575,7 @@ def lauf(doc):
         try:
             st.get("vorschau", {}).pop(rotstift.ordner(doc), None)
             shutil.rmtree(rotstift.ordner(doc), True)
+            rotstift.modell_ablage_loeschen(doc)
         except Exception:
             pass
         sc.sticky.pop("rotstift_kfg", None)
